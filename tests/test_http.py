@@ -505,6 +505,31 @@ class TestHTTPUtility:
         value = http.dump_cookie("foo", "bar", partitioned=True, secure=False)
         assert value == "foo=bar; Secure; Path=/; Partitioned"
 
+    def test_cookie_control_chars_escaped(self):
+        for code in range(0x00, 0x20):
+            char = chr(code)
+            dumped = http.dump_cookie("foo", f"a{char}b", path=None)
+            assert dumped == f'foo="a\\{code:03o}b"'
+            assert http.parse_cookie(dumped)["foo"] == f"a{char}b"
+
+    @pytest.mark.parametrize(
+        "domain",
+        (
+            "example.com; Path=/admin",
+            "example.com\r\nX-Test: 1",
+            "example.com ",
+            ".",
+        ),
+    )
+    def test_cookie_domain_invalid(self, domain):
+        with pytest.raises(ValueError, match="Invalid cookie domain"):
+            http.dump_cookie("foo", "bar", domain=domain)
+
+    def test_parse_cookie_invalid_utf8(self):
+        cookies = http.parse_cookie("a=\xff; b=valid")
+        assert cookies["a"] == "\ufffd"
+        assert cookies["b"] == "valid"
+
 
 class TestRange:
     def test_if_range_parsing(self):

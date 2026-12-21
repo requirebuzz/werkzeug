@@ -1336,7 +1336,7 @@ def parse_cookie(value: str | None, **kwargs: t.Any) -> ds.ImmutableMultiDict[st
 
     if cookie:
         # Browsers will double-encode Unicode as UTF-8 then Latin-1.
-        cookie = cookie.encode("latin1").decode()
+        cookie = cookie.encode("latin1").decode(errors="replace")
 
     if "cls" in kwargs:
         import warnings
@@ -1383,7 +1383,8 @@ def parse_cookie(value: str | None, **kwargs: t.Any) -> ds.ImmutableMultiDict[st
 
 
 _cookie_no_quote_re = re.compile(r"[\w!#$%&'()*+\-./:<=>?@\[\]^`{|}~]*", re.A)
-_cookie_slash_re = re.compile(rb"[\x00-\x19\",;\\\x7f-\xff]", re.A)
+_cookie_slash_re = re.compile(rb"[\x00-\x1f\",;\\\x7f-\xff]", re.A)
+_cookie_domain_re = re.compile(r"[a-z0-9.-]+", re.A | re.I)
 _cookie_slash_map = {b'"': b'\\"', b"\\": b"\\\\"}
 _cookie_slash_map.update(
     (v.to_bytes(1, "big"), b"\\%03o" % v)
@@ -1469,6 +1470,9 @@ def dump_cookie(
 
     if domain:
         domain = domain.partition(":")[0].lstrip(".").encode("idna").decode("ascii")
+
+        if not _cookie_domain_re.fullmatch(domain):
+            raise ValueError(f"Invalid cookie domain: {domain!r}.")
 
     if isinstance(max_age, dt.timedelta):
         max_age = int(max_age.total_seconds())
